@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>JakLingko 3D Life Simulator - Jakarta</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: none;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #0a101d;
+            font-family: 'Segoe UI', Roboto, system-ui, sans-serif;
+            color: #fff;
+        }
+
+        /* Mode HP miring otomatis tanpa instruksi putar layar */
+        #game-wrapper {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: #000;
+        }
+        #game-wrapper.auto-landscape {
+            width: 100vh;
+            height: 100vw;
+            transform: rotate(90deg) translateY(-100%);
+            transform-origin: top left;
+        }
+
+        #canvas-container, #canvas-container canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* HUD Atas */
+        .hud-top {
+            position: absolute;
+            top: 10px;
+            left: 14px;
+            right: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            pointer-events: none;
+            z-index: 10;
+            gap: 8px;
+        }
+        .hud-card {
+            background: rgba(10, 18, 32, 0.74);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 12px;
+            padding: 7px 12px;
+            pointer-events: auto;
+            font-size: 12px;
+            line-height: 1.35;
+        }
+        .hud-money {
+            color: #4ade80;
+            font-weight: 800;
+            font-size: 14px;
+        }
+        .hud-route {
+            text-align: center;
+            min-width: 220px;
+            border-bottom: 3px solid #0ea5e9;
+        }
+        .hud-route-title {
+            font-weight: 800;
+            color: #38bdf8;
+            font-size: 13px;
+        }
+        .hud-actions {
+            display: flex;
+            gap: 6px;
+        }
+        .mini-btn {
+            background: rgba(14, 165, 233, 0.88);
+            border: 1px solid rgba(255,255,255,0.32);
+            color: #fff;
+            border-radius: 10px;
+            padding: 8px 12px;
+            font-weight: 700;
+            font-size: 11px;
+            cursor: pointer;
+            pointer-events: auto;
+        }
+        .mini-btn:active { transform: scale(0.94); }
+        .mini-btn.garage { background: rgba(245, 158, 11, 0.92); }
+
+        /* Minimap GPS Jakarta */
+        #minimap-box {
+            position: absolute;
+            top: 80px;
+            left: 14px;
+            width: 96px;
+            height: 96px;
+            border-radius: 14px;
+            background: rgba(10, 18, 32, 0.78);
+            border: 2px solid rgba(56, 189, 248, 0.55);
+            overflow: hidden;
+            z-index: 10;
+            pointer-events: none;
+        }
+        #minimap-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* Notifikasi Tengah */
+        #hud-toast {
+            position: absolute;
+            top: 68px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid #38bdf8;
+            color: #f8fafc;
+            padding: 7px 16px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+            opacity: 0;
+            transition: opacity 0.25s;
+            pointer-events: none;
+            z-index: 15;
+            white-space: nowrap;
+        }
+        #hud-toast.show { opacity: 1; }
+        #hud-toast.danger { border-color: #ef4444; color: #fecaca; }
+
+        /* Speedometer */
+        .speed-pill {
+            position: absolute;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(10, 18, 32, 0.8);
+            border: 2px solid rgba(56, 189, 248, 0.55);
+            border-radius: 16px;
+            padding: 6px 20px;
+            text-align: center;
+            z-index: 10;
+            pointer-events: none;
+        }
+        #hud-speed {
+            font-size: 26px;
+            font-weight: 900;
+            color: #38bdf8;
+            line-height: 1;
+        }
+        .speed-unit { font-size: 10px; opacity: 0.75; letter-spacing: 1px; }
+
+        /* Kontrol Kiri: Setir Responsif Ergonomis */
+        .controls-left {
+            position: absolute;
+            bottom: 28px;
+            left: 22px;
+            display: flex;
+            align-items: flex-end;
+            gap: 10px;
+            z-index: 12;
+        }
+        #steering-wheel {
+            width: 132px;
+            height: 132px;
+            border-radius: 50%;
+            border: 12px solid rgba(255, 255, 255, 0.86);
+            background: radial-gradient(circle, rgba(15,23,42,0.78) 28%, rgba(255,255,255,0.08) 29%);
+            box-shadow: 0 6px 22px rgba(0, 0, 0, 0.55), inset 0 0 12px rgba(56, 189, 248, 0.45);
+            position: relative;
+            transition: transform 0.04s linear;
+        }
+        #steering-wheel::before {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 6px;
+            right: 6px;
+            height: 10px;
+            background: rgba(255, 255, 255, 0.86);
+            transform: translateY(-50%);
+            border-radius: 5px;
+        }
+        #steering-wheel::after {
+            content: "";
+            position: absolute;
+            left: 50%;
+            bottom: 6px;
+            width: 10px;
+            height: 44%;
+            background: rgba(255, 255, 255, 0.86);
+            transform: translateX(-50%);
+            border-radius: 5px;
+        }
+        .wheel-marker {
+            position: absolute;
+            top: -12px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 20px;
+            height: 12px;
+            background: #f97316;
+            border-radius: 3px;
+        }
+
+        /* Kontrol Kanan: Pedal Besar & Terangkat */
+        .controls-right {
+            position: absolute;
+            bottom: 28px;
+            right: 22px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 10px;
+            z-index: 12;
+        }
+        .aux-row {
+            display: flex;
+            gap: 10px;
+        }
+        .pedal-row {
+            display: flex;
+            gap: 12px;
+            align-items: flex-end;
+        }
+        .ctrl-btn {
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            color: #fff;
+            font-weight: 800;
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+        }
+        .ctrl-btn:active, .ctrl-btn.active {
+            transform: scale(0.93);
+            filter: brightness(1.2);
+        }
+        #btn-horn {
+            width: 66px;
+            height: 48px;
+            background: rgba(234, 179, 8, 0.88);
+            font-size: 11px;
+        }
+        #btn-door {
+            width: 106px;
+            height: 48px;
+            background: rgba(14, 165, 233, 0.92);
+            font-size: 11px;
+        }
+        #btn-brake {
+            width: 78px;
+            height: 84px;
+            background: linear-gradient(180deg, #ef4444, #991b1b);
+            font-size: 13px;
+        }
+        #btn-gas {
+            width: 84px;
+            height: 112px;
+            background: linear-gradient(180deg, #22c55e, #15803d);
+            font-size: 14px;
+        }
+
+        /* Modal Garasi & Kustomisasi */
+        #garage-modal {
+            position: absolute;
+            inset: 0;
+            background: rgba(2, 6, 23, 0.84);
+            backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 30;
+        }
+        #garage-modal.open { display: flex; }
+        .garage-panel {
+            width: 88%;
+            max-width: 580px;
+            max-height: 88%;
+            overflow-y: auto;
+            background: #0f172a;
+            border: 1px solid #38bdf8;
+            border-radius: 18px;
+            padding: 16px 20px;
+        }
+        .garage-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            border-bottom: 1px solid rgba(255,255,255,0.12);
+            padding-bottom: 8px;
+        }
+        .garage-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        .upg-card {
+            background: rgba(30, 41, 59, 0.92);
+            border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 12px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .upg-btn {
+            background: #0ea5e9;
+            border: none;
+            color: #fff;
+            font-weight: 700;
+            padding: 8px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .livery-row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .livery-btn {
+            padding: 7px 12px;
+            border-radius: 8px;
+            border: 2px solid rgba(255,255,255,0.35);
+            color: #fff;
+            font-weight: 700;
+            font-size: 11px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+<div id="game-wrapper">
+    <div id="canvas-container"></div>
+
+    <div class="hud-top">
+        <div class="hud-card">
+            <div class="hud-money" id="hud-money">Rp 50.000</div>
+            <div id="hud-passengers">Penumpang: 0 / 11</div>
+            <div id="hud-time">07:30 WIB | Cerah</div>
+        </div>
+
+        <div class="hud-card hud-route">
+            <div class="hud-route-title" id="hud-route">JAK-10 Tanah Abang - Kota</div>
+            <div id="hud-next-stop">Tujuan: Halte Kota Tua (120m)</div>
+        </div>
+
+        <div class="hud-actions">
+            <button class="mini-btn" id="btn-cam">Kamera</button>
+            <button class="mini-btn" id="btn-quality">Grafis: Seimbang</button>
+            <button class="mini-btn garage" id="btn-garage">Garasi</button>
+        </div>
+    </div>
+
+    <div id="minimap-box">
+        <canvas id="minimap-canvas" width="96" height="96"></canvas>
+    </div>
+
+    <div id="hud-toast">Selamat datang di JakLingko 3D Jakarta!</div>
+
+    <div class="speed-pill">
+        <div id="hud-speed">0</div>
+        <div class="speed-unit">KM/J</div>
+    </div>
+
+    <div class="controls-left">
+        <div id="steering-wheel">
+            <div class="wheel-marker"></div>
+        </div>
+    </div>
+
+    <div class="controls-right">
+        <div class="aux-row">
+            <button class="ctrl-btn" id="btn-horn">KLAKSON</button>
+            <button class="ctrl-btn" id="btn-door">NAIK / TURUN</button>
+        </div>
+        <div class="pedal-row">
+            <button class="ctrl-btn" id="btn-brake">REM</button>
+            <button class="ctrl-btn" id="btn-gas">GAS</button>
+        </div>
+    </div>
+
+    <div id="garage-modal">
+        <div class="garage-panel">
+            <div class="garage-header">
+                <h3>Garasi & Kustomisasi JakLingko</h3>
+                <span class="hud-money" id="garage-money">Rp 50.000</span>
+                <button class="mini-btn" id="garage-close">Tutup</button>
+            </div>
+            <div class="garage-grid">
+                <div class="upg-card">
+                    <strong>Upgrade Mesin</strong>
+                    <small id="lbl-engine">Lv. 1/5 - Top Speed & Akselerasi</small>
+                    <button class="upg-btn" id="btn-upg-engine">Upgrade (Rp 35.000)</button>
+                </div>
+                <div class="upg-card">
+                    <strong>Rem & Ban Basah</strong>
+                    <small id="lbl-brake">Lv. 1/5 - Cengkeraman Saat Hujan</small>
+                    <button class="upg-btn" id="btn-upg-brake">Upgrade (Rp 30.000)</button>
+                </div>
+                <div class="upg-card">
+                    <strong>AC & Kabin Nyaman</strong>
+                    <small id="lbl-comfort">Lv. 1/5 - Kapasitas & Bonus Tarif</small>
+                    <button class="upg-btn" id="btn-upg-comfort">Upgrade (Rp 40.000)</button>
+                </div>
+                <div class="upg-card">
+                    <strong>Pilih Warna / Livery</strong>
+                    <div class="livery-row">
+                        <button class="livery-btn" data-color="0xf8fafc" style="background:#0284c7;">JakLingko</button>
+                        <button class="livery-btn" data-color="0x1d4ed8" style="background:#1d4ed8;">Biru TJ</button>
+                        <button class="livery-btn" data-color="0xdc2626" style="background:#dc2626;">Merah</button>
+                        <button class="livery-btn" data-color="0xeab308" style="background:#ca8a04;">Klasik</button>
+                        <button class="livery-btn" data-color="0x1e293b" style="background:#1e293b;">VIP</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="JaklingkoWeb3D.js"></script>
+</body>
+</html>
